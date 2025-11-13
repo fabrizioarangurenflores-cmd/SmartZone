@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartZone - Comprar Móviles Global</title>
+    <!-- Carga de Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    <!-- Carga de Three.js para el modelo 3D --><script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Carga de Firebase SDKs --><script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, query, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Establecer nivel de log para depuración de Firestore
+        setLogLevel('Debug');
+
+        // Variables Globales de Firebase (Declaradas en el ámbito global del script module)
+        window.initializeApp = initializeApp;
+        window.getAuth = getAuth;
+        window.signInAnonymously = signInAnonymously;
+        window.signInWithCustomToken = signInWithCustomToken;
+        window.getFirestore = getFirestore;
+        window.doc = doc;
+        window.addDoc = addDoc;
+        window.setDoc = setDoc;
+        window.updateDoc = updateDoc;
+        window.deleteDoc = deleteDoc;
+        window.onSnapshot = onSnapshot;
+        window.collection = collection;
+        window.query = query;
+        window.getDocs = getDocs;
+        window.writeBatch = writeBatch;
+    </script>
+    <!-- Configuración de Tailwind y Fuente Inter --><style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        :root {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Definición de la animación de pulso para el logo (MÁS NOTORIA) */
+        @keyframes pulse-logo {
+            0% { transform: scale(1) rotate(0deg); opacity: 1; }
+            50% { transform: scale(1.1) rotate(-2deg); opacity: 0.85; } /* Escala más grande, ligera rotación, opacidad menor */
+            100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+        .animate-logo-pulse {
+            animation: pulse-logo 2s infinite ease-in-out;
+        }
+        /* Estilo para el botón de carrito */
+        .cart-icon {
+            position: relative;
+        }
+        .cart-count {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            font-size: 0.75rem;
+            line-height: 1;
+        }
+        .nav-link {
+            cursor: pointer;
+            @apply text-gray-600 hover:text-blue-600 font-medium transition duration-150 p-2 rounded-lg;
+        }
+        .active-link {
+             @apply text-blue-600 font-bold bg-blue-50;
+        }
+        /* Estilo para el Canvas 3D */
+        #model-canvas {
+            width: 100%;
+            height: 300px;
+            display: block;
+            touch-action: none; /* Previene el comportamiento por defecto del navegador en touch */
+        }
+        .plan-card {
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        .plan-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+
+    <!-- Mensaje Modal/Toast para acciones --><div id="toast-message" class="fixed bottom-5 right-5 bg-green-600 text-white p-3 rounded-lg shadow-xl z-50 opacity-0 transition-opacity duration-500 pointer-events-none"></div>
+    
+    <!-- Encabezado y Logo Animado (SmartZone) --><header class="bg-white shadow-md sticky top-0 z-20">
+        <div class="max-w-7xl mx-auto p-4 flex justify-between items-center">
+            <!-- Nuevo Logo: Celular con Animación (SmartZone) - MEJORADO --><div class="flex items-center space-x-2 cursor-pointer transition duration-300 transform hover:scale-110 hover:text-blue-700" onclick="navigate('home'); toggleMobileMenu(true);">
+                <!-- SVG de Celular Mejorado --><svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-smartphone-charging text-blue-600 animate-logo-pulse">
+                    <rect width="14" height="20" x="5" y="2" rx="2" ry="2"/>
+                    <path d="M12.667 8H17l-5.667 6H7l5.667-6z"/>
+                    <path d="M12 18h.01"/>
+                </svg>
+                <h1 class="text-2xl font-extrabold text-gray-900 tracking-tight">
+                    Smart<span class="text-blue-600">Zone</span>
+                </h1>
+            </div>
+
+            <!-- Controles: Menú (Móvil) + Carrito --><div class="flex items-center space-x-3">
+                <!-- Botón de Menú Móvil --><button id="mobile-menu-button" class="md:hidden p-3 text-gray-700 hover:bg-gray-100 rounded-full transition duration-200" onclick="toggleMobileMenu()">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-menu"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+                </button>
+
+                <!-- Botón del Carrito --><button id="cart-button" class="cart-icon p-3 bg-blue-600 text-white rounded-full shadow-lg hover:bg-blue-700 transition duration-200" onclick="toggleCartModal()">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-shopping-cart"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="m1 1h4l2.68 12.55a2 2 0 0 0 2 1.45h9.32a2 2 0 0 0 2-1.45L23 5H6"/></svg>
+                    <span id="cart-total-items" class="cart-count absolute flex items-center justify-center w-5 h-5 bg-red-500 text-white rounded-full border-2 border-white">0</span>
+                </button>
+            </div>
+        </div>
+        
+        <!-- Menú de Navegación (Desktop en línea, Móvil desplegable) --><nav id="main-nav" class="max-w-7xl mx-auto pb-4 md:flex md:justify-end md:pb-0 hidden">
+            <div class="md:flex md:space-x-4 flex flex-col md:flex-row space-y-2 md:space-y-0 p-4 md:p-0">
+                <!-- Los onclick cierran el menú en móvil --><a id="nav-home" class="nav-link active-link" onclick="navigate('home'); toggleMobileMenu(true);">Inicio</a>
+                <a id="nav-offers" class="nav-link" onclick="navigate('offers'); toggleMobileMenu(true);">Ofertas</a>
+                <a id="nav-plans" class="nav-link" onclick="navigate('plans'); toggleMobileMenu(true);">Planes y Chips</a>
+                <a id="nav-contact" class="nav-link" onclick="navigate('contact'); toggleMobileMenu(true);">Contacto</a>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Contenedor Principal (Vistas) --><main class="max-w-7xl mx-auto p-4 md:p-6 grid grid-cols-1 md:grid-cols-4 gap-6">
+
+        <!-- Vista de la Tienda Principal / Ofertas (grid) --><div id="home-view" class="md:col-span-4 grid grid-cols-1 md:grid-cols-4 gap-6">
+            
+            <!-- Aquí iría el anuncio (ahora eliminado para volver a la tienda general) --><!-- <div class="md:col-span-4 ...">...</div> --><!-- Columna de Filtros (Sidebar) --><aside id="filter-sidebar" class="md:col-span-1 bg-white p-6 rounded-xl shadow-lg h-fit">
+                <h2 class="text-xl font-bold mb-4 text-gray-800 flex items-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-filter mr-2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                    Opciones de Compra
+                </h2>
+
+                <!-- Filtro de Marcas (RESTAURADO para múltiples marcas) --><div class="mb-6">
+                    <label for="brand-filter" class="block text-sm font-medium text-gray-700 mb-2">Filtrar por Marca</label>
+                    <select id="brand-filter" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150 shadow-sm" onchange="filterProducts()">
+                        <option value="all">Todas las Marcas</option>
+                        <option value="apple">Apple</option>
+                        <option value="samsung">Samsung</option>
+                        <option value="xiaomi">Xiaomi</option>
+                        <option value="google">Google Pixel</option>
+                        <option value="motorola">Motorola</option>
+                        <option value="huawei">Huawei</option>
+                        <option value="oneplus">OnePlus</option>
+                        <option value="sony">Sony</option>
+                    </select>
+                </div>
+
+                <!-- Ordenar por --><div class="mb-6">
+                    <label for="sort-order" class="block text-sm font-medium text-gray-700 mb-2">Ordenar por</label>
+                    <select id="sort-order" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150 shadow-sm" onchange="filterProducts()">
+                        <option value="newest">Más Reciente</option>
+                        <option value="price-asc">Precio: Menor a Mayor</option>
+                        <option value="price-desc">Precio: Mayor a Menor</option>
+                    </select>
+                </div>
+
+                <button onclick="filterProducts()" class="w-full py-2 px-4 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700 transition duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+                    Aplicar Orden
+                </button>
+            </aside>
+
+            <!-- Columna de Productos --><section class="md:col-span-3">
+                <h2 id="product-list-title" class="text-2xl font-bold mb-6 text-gray-800">Modelos de Celulares Globales Disponibles</h2>
+                <p id="user-id-display" class="text-sm text-gray-500 mb-4">ID de Sesión: Cargando...</p>
+                
+                <div id="product-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <!-- Los productos se insertarán aquí mediante JavaScript --></div>
+                
+                <!-- Mensaje de No Resultados --><div id="no-results" class="hidden text-center p-8 bg-white rounded-xl shadow-lg mt-8">
+                    <p class="text-lg font-semibold text-gray-600">No se encontraron productos que coincidan con los filtros.</p>
+                    <button onclick="resetFilters()" class="mt-4 text-blue-600 hover:text-blue-800 transition">Mostrar todos los productos</button>
+                </div>
+            </section>
+        </div>
+        
+        <!-- Vista de Planes y Chips (Oculta por defecto) --><section id="plans-view" class="hidden md:col-span-4 bg-white p-8 rounded-xl shadow-lg">
+            <h2 class="text-3xl font-bold text-gray-800 mb-4 border-b pb-2">Planes y Chips de Operadoras</h2>
+            <p class="text-lg text-gray-600 mb-8">Contrata o migra a las mejores operadoras del Perú. </p>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                
+                <!-- Plan Movistar --><div class="plan-card bg-white border-t-4 border-blue-600 rounded-xl shadow-lg p-6 text-center">
+                    <img src="https://placehold.co/100x40/0046b0/ffffff?text=Movistar" alt="Logo Movistar" class="mx-auto mb-4">
+                    <h3 class="text-2xl font-bold text-blue-600 mb-2">Plan Ilimitado 79</h3>
+                    <p class="text-gray-500 mb-4">Postpago</p>
+                    <div class="text-4xl font-extrabold mb-4">S/ 79.90</div>
+                    <ul class="text-left text-gray-700 space-y-2">
+                        <li class="flex items-center"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check-circle text-green-500 mr-2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>Datos Ilimitados (alta velocidad)</li>
+                        <li class="flex items-center"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check-circle text-green-500 mr-2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>Llamadas y SMS Ilimitados</li>
+                    </ul>
+                    <button class="mt-6 w-full py-2 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition" onclick="buyPlanOrChip('Movistar Plan Ilimitado 79', 79.90)">Contratar</button>
+                </div>
+
+                <!-- Plan Claro --><div class="plan-card bg-white border-t-4 border-red-600 rounded-xl shadow-lg p-6 text-center">
+                    <img src="https://placehold.co/100x40/e31837/ffffff?text=Claro" alt="Logo Claro" class="mx-auto mb-4">
+                    <h3 class="text-2xl font-bold text-red-600 mb-2">Claro MAX 109</h3>
+                    <p class="text-gray-500 mb-4">Postpago</p>
+                    <div class="text-4xl font-extrabold mb-4">S/ 109.90</div>
+                    <ul class="text-left text-gray-700 space-y-2">
+                        <li class="flex items-center"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check-circle text-green-500 mr-2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>50 GB + RRSS Ilimitadas</li>
+                        <li class="flex items-center"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check-circle text-green-500 mr-2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>Minutos Nacionales Ilimitados</li>
+                    </ul>
+                    <button class="mt-6 w-full py-2 bg-red-600 text-white font-semibold rounded-lg hover:bg-red-700 transition" onclick="buyPlanOrChip('Claro MAX 109', 109.90)">Contratar</button>
+                </div>
+
+                <!-- Plan Entel --><div class="plan-card bg-white border-t-4 border-orange-500 rounded-xl shadow-lg p-6 text-center">
+                    <img src="https://placehold.co/100x40/f97316/ffffff?text=Entel" alt="Logo Entel" class="mx-auto mb-4">
+                    <h3 class="text-2xl font-bold text-orange-500 mb-2">Chip Power 50</h3>
+                    <p class="text-gray-500 mb-4">Prepago</p>
+                    <div class="text-4xl font-extrabold mb-4">S/ 50.00</div>
+                    <ul class="text-left text-gray-700 space-y-2">
+                        <li class="flex items-center"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check-circle text-green-500 mr-2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>30 GB por 30 días</li>
+                        <li class="flex items-center"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check-circle text-green-500 mr-2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>WhatsApp Ilimitado</li>
+                    </ul>
+                    <button class="mt-6 w-full py-2 bg-orange-500 text-white font-semibold rounded-lg hover:bg-orange-600 transition" onclick="buyPlanOrChip('Entel Chip Power 50', 50.00)">Comprar Chip</button>
+                </div>
+                
+                 <!-- Plan Bitel --><div class="plan-card bg-white border-t-4 border-green-700 rounded-xl shadow-lg p-6 text-center">
+                    <img src="https://placehold.co/100x40/047857/ffffff?text=Bitel" alt="Logo Bitel" class="mx-auto mb-4">
+                    <h3 class="text-2xl font-bold text-green-700 mb-2">Chip Bitel +</h3>
+                    <p class="text-gray-500 mb-4">Prepago</p>
+                    <div class="text-4xl font-extrabold mb-4">S/ 30.00</div>
+                    <ul class="text-left text-gray-700 space-y-2">
+                        <li class="flex items-center"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check-circle text-green-500 mr-2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>15 GB + Apps Free</li>
+                        <li class="flex items-center"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check-circle text-green-500 mr-2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>100 Minutos a otros</li>
+                    </ul>
+                    <button class="mt-6 w-full py-2 bg-green-700 text-white font-semibold rounded-lg hover:bg-green-800 transition" onclick="buyPlanOrChip('Bitel Chip Bitel +', 30.00)">Comprar Chip</button>
+                </div>
+                
+            </div>
+            
+        </section>
+
+        
+        <!-- Vista de Contacto (Oculta por defecto) --><section id="contact-view" class="hidden md:col-span-4 bg-white p-8 rounded-xl shadow-lg">
+            <h2 class="text-3xl font-bold text-gray-800 mb-6 border-b pb-2">Contáctanos</h2>
+            <p class="text-lg text-gray-600 mb-6">Estamos aquí para ayudarte con cualquier consulta sobre pedidos, productos o soporte técnico.</p>
+            
+            <div class="space-y-4">
+                <div class="flex items-center space-x-3 p-4 bg-blue-50 rounded-lg">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-phone text-blue-600"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6.09-6.09A19.79 19.79 0 0 1 2 4.18a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2.17 11.23 11.23 0 0 0 3.12 4.12 11.23 11.23 0 0 0 4.12 3.12A2 2 0 0 1 17 15.92z"/></svg>
+                    <span class="text-xl font-semibold text-gray-800">Teléfono: 997 284 084</span>
+                </div>
+                <div class="flex items-center space-x-3 p-4 bg-blue-50 rounded-lg">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-mail text-blue-600"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                    <span class="text-xl font-semibold text-gray-800">Email: soporte@smartzone.com</span>
+                </div>
+            </div>
+            
+            <p class="mt-8 text-sm text-gray-500">Horario de atención: Lunes a Viernes, 9:00 AM - 6:00 PM (Hora de Perú)</p>
+        </section>
+
+    </main>
+    
+    <!-- Modal de Detalle de Producto --><div id="product-detail-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 z-40 flex items-center justify-center p-4" onclick="if(event.target.id === 'product-detail-modal') toggleProductDetailModal()">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto transform transition-all p-6">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h2 id="detail-name" class="text-2xl font-bold text-gray-900">Detalle del Producto</h2>
+                <button onclick="toggleProductDetailModal()" class="text-gray-400 hover:text-gray-600 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Modelo 3D Interactivo --><div class="bg-gray-100 rounded-lg p-2 flex flex-col items-center">
+                    <h3 class="text-lg font-semibold mb-2 text-gray-700">Vista 3D Interactiva</h3>
+                    <canvas id="model-canvas"></canvas>
+                    <p class="text-xs text-gray-500 mt-2">Arrastra para rotar el modelo.</p>
+                </div>
+                
+                <!-- Información del Producto --><div class="space-y-4">
+                    <p id="detail-brand" class="text-sm font-semibold text-blue-600 uppercase"></p>
+                    <p id="detail-description" class="text-gray-600"></p>
+                    
+                    <div>
+                        <span class="text-sm font-medium text-gray-700 block">Precio:</span>
+                        <div class="flex items-baseline">
+                            <span id="detail-old-price" class="text-md text-gray-400 line-through mr-2"></span>
+                            <span id="detail-price" class="text-3xl font-extrabold text-green-700"></span>
+                        </div>
+                    </div>
+                    
+                    <button id="detail-add-to-cart-button" 
+                            class="w-full py-3 bg-blue-600 text-white font-bold rounded-lg shadow-md hover:bg-blue-700 transition duration-200"
+                            onclick="addToCart(productDetailData.product); toggleProductDetailModal();">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-shopping-cart inline-block mr-1"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="m1 1h4l2.68 12.55a2 2 0 0 0 2 1.45h9.32a2 2 0 0 0 2-1.45L23 5H6"/></svg>
+                        Añadir al Carrito
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Modal del Carrito de Compras --><div id="cart-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 z-30 flex items-center justify-center p-4" onclick="if(event.target.id === 'cart-modal') toggleCartModal()">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto transform transition-all p-6">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h2 class="text-2xl font-bold text-gray-900">Tu Carrito de Compras</h2>
+                <button onclick="toggleCartModal()" class="text-gray-400 hover:text-gray-600 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
+            </div>
+
+            <div id="cart-items-container" class="space-y-4 mb-6">
+                <!-- Items del carrito se renderizarán aquí -->
+                <p id="empty-cart-message" class="text-gray-500 text-center">Tu carrito está vacío.</p>
+            </div>
+
+            <div class="flex justify-between items-center pt-4 border-t border-gray-200">
+                <span class="text-xl font-bold">Total:</span>
+                <span id="cart-total" class="text-2xl font-extrabold text-green-700">S/ 0.00</span>
+            </div>
+
+            <div class="mt-6 flex flex-col space-y-3">
+                <button id="checkout-button" class="w-full py-3 bg-green-600 text-white font-bold rounded-lg shadow-md hover:bg-green-700 transition duration-200 disabled:opacity-50" onclick="showCheckoutModal()" disabled>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-badge-check inline-block mr-1"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/></svg>
+                    Realizar Pedido
+                </button>
+                <button class="w-full py-2 text-red-500 border border-red-200 rounded-lg hover:bg-red-50 transition duration-200" onclick="clearCart()">Vaciar Carrito</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal de Checkout (Datos Personales y Pago Falso) --><div id="checkout-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 z-40 flex items-center justify-center p-4" onclick="if(event.target.id === 'checkout-modal') toggleCheckoutModal()">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto transform transition-all p-6">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h2 class="text-2xl font-bold text-gray-900">Confirmar Pedido y Pago</h2>
+                <button onclick="toggleCheckoutModal()" class="text-gray-400 hover:text-gray-600 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
+            </div>
+            
+            <form id="checkout-form" onsubmit="processOrder(event)">
+                <h3 class="text-lg font-semibold mb-3 text-gray-700">Datos de Envío</h3>
+                <div class="space-y-4 mb-6">
+                    <div>
+                        <label for="checkout-name" class="block text-sm font-medium text-gray-700">Nombre Completo</label>
+                        <input type="text" id="checkout-name" required class="mt-1 w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label for="checkout-address" class="block text-sm font-medium text-gray-700">Dirección Completa</label>
+                        <input type="text" id="checkout-address" required class="mt-1 w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                </div>
+
+                <h3 class="text-lg font-semibold mb-3 text-gray-700">Tarjeta de Crédito (Simulada)</h3>
+                <div class="space-y-4 mb-6">
+                    <div>
+                        <label for="card-number" class="block text-sm font-medium text-gray-700">Número de Tarjeta Falso (16 dígitos)</label>
+                        <input type="text" id="card-number" pattern="\d{16}" maxlength="16" required placeholder="0000 0000 0000 0000" class="mt-1 w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div class="grid grid-cols-3 gap-4">
+                        <div>
+                            <label for="card-expiry" class="block text-sm font-medium text-gray-700">Vencimiento (MM/YY)</label>
+                            <input type="text" id="card-expiry" pattern="(0[1-9]|1[0-2])\/\d{2}" maxlength="5" required placeholder="01/25" class="mt-1 w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                        </div>
+                        <div class="col-span-2">
+                            <label for="card-cvv" class="block text-sm font-medium text-gray-700">CVV (3 dígitos)</label>
+                            <input type="text" id="card-cvv" pattern="\d{3}" maxlength="3" required placeholder="123" class="mt-1 w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full py-3 bg-blue-600 text-white font-bold rounded-lg shadow-md hover:bg-blue-700 transition duration-200">
+                    Pagar y Confirmar Pedido
+                </button>
+            </form>
+        </div>
+    </div>
+
+
+    <!-- Pie de Página --><footer class="mt-12 bg-gray-800 text-white p-6 z-10">
+        <div class="max-w-7xl mx-auto text-center">
+            <p>&copy; 2025 SmartZone Mockup. Todos los derechos reservados.</p>
+            <p class="text-sm text-gray-400 mt-1">Diseño con Tailwind CSS, JavaScript, Firebase Firestore y Three.js.</p>
+        </div>
+    </footer>
+
+    <script type="module">
+        // ===============================================
+        // DATOS Y PRODUCTOS
+        // Catálogo Multi-Marca extendido (Apple, Samsung, Xiaomi, Google, Motorola, Huawei, OnePlus, Sony)
+        // ===============================================
+        const allProducts = [
+            // Apple - ALTA (ID 1001+)
+            { id: 1001, name: 'iPhone 16 Pro Max', brand: 'apple', price: 6499.00, description: 'Lo último de Apple: chip A18, titanio, y fotografía avanzada. Gran capacidad.', image: 'https://placehold.co/400x300/1f2937/ffffff?text=iPhone+16+Pro+Max', isOffer: false },
+            { id: 1002, name: 'iPhone 15 Pro', brand: 'apple', price: 5499.00, description: 'Chip A17 Pro y Dynamic Island. Rendimiento de alta gama.', image: 'https://placehold.co/400x300/374151/ffffff?text=iPhone+15+Pro', isOffer: false },
+            // Apple - MEDIA/BAJA
+            { id: 1003, name: 'iPhone 14', brand: 'apple', price: 2999.00, description: 'Gran duración de batería y detección de accidentes. Versión estándar.', image: 'https://placehold.co/400x300/4b5563/ffffff?text=iPhone+14', isOffer: true, oldPrice: 3299.00 },
+            { id: 1004, name: 'iPhone 13', brand: 'apple', price: 2499.00, description: 'Chip A15 Bionic. Excelente opción con modo Cine.', image: 'https://placehold.co/400x300/6b7280/ffffff?text=iPhone+13', isOffer: true, oldPrice: 2899.00 },
+            { id: 1005, name: 'iPhone SE (3ª Gen)', brand: 'apple', price: 1499.00, description: 'Chip A15 a un precio accesible. Diseño clásico con botón de inicio.', image: 'https://placehold.co/400x300/9ca3af/ffffff?text=iPhone+SE', isOffer: true, oldPrice: 1699.00 },
+
+            // Samsung - ALTA (ID 2001+)
+            { id: 2001, name: 'Galaxy S24 Ultra (1TB)', brand: 'samsung', price: 5200.00, description: 'La cúspide de Android con IA, zoom óptico 10x y S Pen.', image: 'https://placehold.co/400x300/1e40af/ffffff?text=S24+Ultra', isOffer: false },
+            { id: 2002, name: 'Galaxy Z Fold 5', brand: 'samsung', price: 4999.00, description: 'Plegable de última generación. Pantalla Dynamic AMOLED flexible.', image: 'https://placehold.co/400x300/1e40af/ffffff?text=Z+Fold+5', isOffer: false },
+            // Samsung - MEDIA/BAJA
+            { id: 2003, name: 'Galaxy A55 (128GB)', brand: 'samsung', price: 1799.00, description: 'Diseño elegante, cámara de 50MP y certificación IP67.', image: 'https://placehold.co/400x300/1e40af/ffffff?text=A55', isOffer: true, oldPrice: 2099.00 },
+            { id: 2004, name: 'Galaxy A35 (128GB)', brand: 'samsung', price: 1399.00, description: 'Batería 5000 mAh y pantalla Super AMOLED 120Hz.', image: 'https://placehold.co/400x300/1e40af/ffffff?text=A35', isOffer: true, oldPrice: 1599.00 },
+            { id: 2005, name: 'Galaxy M15', brand: 'samsung', price: 899.00, description: 'Gran batería de 6000 mAh. Ideal para el día a día (Gama Baja).', image: 'https://placehold.co/400x300/1e40af/ffffff?text=M15', isOffer: true, oldPrice: 999.00 },
+
+            // Xiaomi - ALTA (ID 3001+)
+            { id: 3001, name: 'Xiaomi 14 Ultra', brand: 'xiaomi', price: 4800.00, description: 'Cámara Leica profesional, chip Snapdragon 8 Gen 3 y carga rápida de 90W.', image: 'https://placehold.co/400x300/22c55e/ffffff?text=Xiaomi+14+Ultra', isOffer: false },
+            { id: 3002, name: 'Xiaomi 13T Pro', brand: 'xiaomi', price: 2999.00, description: 'Excelente equilibrio entre potencia y precio. Carga hyper-rápida 120W.', image: 'https://placehold.co/400x300/22c55e/ffffff?text=Xiaomi+13T+Pro', isOffer: false },
+            // Xiaomi - MEDIA/BAJA
+            { id: 3003, name: 'Poco F6 (256GB)', brand: 'xiaomi', price: 1999.00, description: 'El mejor rendimiento para gaming asequible. Chip Dimensity 8300 Ultra.', image: 'https://placehold.co/400x300/22c55e/ffffff?text=Poco+F6', isOffer: true, oldPrice: 2299.00 },
+            { id: 3004, name: 'Redmi Note 13 Pro', brand: 'xiaomi', price: 1499.00, description: 'Cámara de 200MP a precio competitivo. Pantalla AMOLED 120Hz.', image: 'https://placehold.co/400x300/22c55e/ffffff?text=Redmi+13+Pro', isOffer: true, oldPrice: 1799.00 },
+            { id: 3005, name: 'Redmi 12 (128GB)', brand: 'xiaomi', price: 799.00, description: 'Batería masiva de 5000mAh y buena pantalla FHD+ (Gama Baja).', image: 'https://placehold.co/400x300/22c55e/ffffff?text=Redmi+12', isOffer: true, oldPrice: 950.00 },
+
+            // Google - ALTA (ID 4001+)
+            { id: 4001, name: 'Pixel 8 Pro', brand: 'google', price: 4199.00, description: 'Lo último en IA y fotografía de Google. Chip Tensor G3.', image: 'https://placehold.co/400x300/ea580c/ffffff?text=Pixel+8+Pro', isOffer: false },
+            { id: 4002, name: 'Pixel 8', brand: 'google', price: 3199.00, description: 'Diseño compacto y años de actualizaciones garantizadas.', image: 'https://placehold.co/400x300/ea580c/ffffff?text=Pixel+8', isOffer: false },
+            // Google - MEDIA/BAJA
+            { id: 4003, name: 'Pixel 7a', brand: 'google', price: 1899.00, description: 'La mejor cámara económica (Gama Media) con el poder del chip Tensor G2.', image: 'https://placehold.co/400x300/ea580c/ffffff?text=Pixel+7a', isOffer: true, oldPrice: 2199.00 },
+            { id: 4004, name: 'Pixel 6a', brand: 'google', price: 1699.00, description: 'Excelente rendimiento asequible para el día a día.', image: 'https://placehold.co/400x300/ea580c/ffffff?text=Pixel+6a', isOffer: true, oldPrice: 1999.00 },
+
+            // Motorola - ALTA (ID 5001+)
+            { id: 5001, name: 'Motorola Razr 40 Ultra', brand: 'motorola', price: 4599.00, description: 'Plegable con la pantalla externa más grande y chip Snapdragon 8+ Gen 1.', image: 'https://placehold.co/400x300/a855f7/ffffff?text=Razr+40+Ultra', isOffer: false },
+            { id: 5002, name: 'Motorola Edge 50 Pro', brand: 'motorola', price: 3299.00, description: 'Acabados de cuero vegano y pantalla pOLED curva. 125W Carga TurboPower.', image: 'https://placehold.co/400x300/a855f7/ffffff?text=Edge+50+Pro', isOffer: false },
+            // Motorola - MEDIA/BAJA
+            { id: 5003, name: 'Motorola G84 (256GB)', brand: 'motorola', price: 1499.00, description: 'Diseño premium, pantalla pOLED y estabilización óptica (Gama Media).', image: 'https://placehold.co/400x300/a855f7/ffffff?text=Moto+G84', isOffer: true, oldPrice: 1699.00 },
+            { id: 5004, name: 'Motorola G54 (128GB)', brand: 'motorola', price: 999.00, description: 'Conectividad 5G accesible y gran pantalla FHD+ de 120Hz.', image: 'https://placehold.co/400x300/a855f7/ffffff?text=Moto+G54', isOffer: true, oldPrice: 1199.00 },
+            { id: 5005, name: 'Motorola E13', brand: 'motorola', price: 499.00, description: 'El modelo más económico con diseño moderno y batería de 5000 mAh.', image: 'https://placehold.co/400x300/a855f7/ffffff?text=Moto+E13', isOffer: true, oldPrice: 650.00 },
+
+            // Huawei - ALTA (ID 6001+)
+            { id: 6001, name: 'Huawei P60 Pro', brand: 'huawei', price: 4000.00, description: 'Fotografía XMAGE superior con apertura variable. Con HarmonyOS.', image: 'https://placehold.co/400x300/228b22/ffffff?text=P60+Pro', isOffer: false },
+            { id: 6002, name: 'Huawei Mate 50 Pro', brand: 'huawei', price: 3500.00, description: 'Diseño icónico con módulo de cámara circular. Gran batería.', image: 'https://placehold.co/400x300/228b22/ffffff?text=Mate+50+Pro', isOffer: false },
+            // Huawei - MEDIA/BAJA
+            { id: 6003, name: 'Huawei Nova 12i', brand: 'huawei', price: 1400.00, description: 'Diseño juvenil, cámara de 108MP y carga SuperCharge.', image: 'https://placehold.co/400x300/228b22/ffffff?text=Nova+12i', isOffer: true, oldPrice: 1600.00 },
+            { id: 6004, name: 'Huawei P40 Lite', brand: 'huawei', price: 999.00, description: 'Batería y diseño competitivo en la gama de entrada.', image: 'https://placehold.co/400x300/228b22/ffffff?text=P40+Lite', isOffer: true, oldPrice: 1199.00 },
+
+            // OnePlus - ALTA (ID 7001+)
+            { id: 7001, name: 'OnePlus 12', brand: 'oneplus', price: 3900.00, description: 'Rendimiento y velocidad con chip Snapdragon 8 Gen 3. Carga rápida 100W.', image: 'https://placehold.co/400x300/b00000/ffffff?text=OnePlus+12', isOffer: false },
+            { id: 7002, name: 'OnePlus Open', brand: 'oneplus', price: 4700.00, description: 'El plegable más delgado y ligero. Pantalla Flexi-fluid AMOLED.', image: 'https://placehold.co/400x300/b00000/ffffff?text=OnePlus+Open', isOffer: false },
+            // OnePlus - MEDIA/BAJA
+            { id: 7003, name: 'OnePlus Nord 3', brand: 'oneplus', price: 1800.00, description: 'Pantalla AMOLED 120Hz y excelente potencia. El flagship killer de la gama media.', image: 'https://placehold.co/400x300/b00000/ffffff?text=Nord+3', isOffer: true, oldPrice: 2100.00 },
+            { id: 7004, name: 'OnePlus Nord CE 3 Lite', brand: 'oneplus', price: 1100.00, description: 'Cámara principal de 108MP y gran batería. Gama de entrada accesible.', image: 'https://placehold.co/400x300/b00000/ffffff?text=Nord+CE+3+Lite', isOffer: true, oldPrice: 1299.00 },
+
+            // Sony - ALTA (ID 8001+)
+            { id: 8001, name: 'Sony Xperia 1 V', brand: 'sony', price: 4300.00, description: 'La mejor experiencia multimedia: pantalla 4K y jack de 3.5mm.', image: 'https://placehold.co/400x300/000000/fffff1?text=Xperia+1+V', isOffer: false },
+            { id: 8002, name: 'Sony Xperia 5 V', brand: 'sony', price: 3400.00, description: 'Compacto de alta gama con enfoque en la velocidad y vídeo.', image: 'https://placehold.co/400x300/000000/fffff1?text=Xperia+5+V', isOffer: false },
+            // Sony - MEDIA/BAJA
+            { id: 8003, name: 'Sony Xperia 10 V', brand: 'sony', price: 1800.00, description: 'Extremadamente ligero y resistente al agua (IP68). Batería de larga duración.', image: 'https://placehold.co/400x300/000000/fffff1?text=Xperia+10+V', isOffer: false },
+        ];
+
+        // ===============================================
+        // VARIABLES GLOBALES DEL DOM, FIREBASE Y 3D
+        // ===============================================
+        const homeView = document.getElementById('home-view');
+        const contactView = document.getElementById('contact-view');
+        const plansView = document.getElementById('plans-view'); 
+        const productList = document.getElementById('product-list');
+        const productDetailModal = document.getElementById('product-detail-modal'); 
+        const brandFilter = document.getElementById('brand-filter');
+        const sortOrder = document.getElementById('sort-order');
+        const cartModal = document.getElementById('cart-modal');
+        const checkoutModal = document.getElementById('checkout-modal');
+        const cartTotalItems = document.getElementById('cart-total-items');
+        
+        // Variables de Firebase
+        let db;
+        let auth;
+        let currentUserId = null;
+        let cartItems = [];
+        let productDetailData = {}; // Para guardar el producto actual en el modal
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        // Variables Three.js
+        let scene, camera, renderer, phoneModel;
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+        let animationFrameId; // Para detener la animación
+
+        // ===============================================
+        // THREE.JS - MODELO 3D
+        // Se reintroduce el mapa de colores para las diferentes marcas.
+        // ===============================================
+
+        function init3D(canvas, brand = 'default') {
+            // Detener cualquier animación previa
+            cancelAnimationFrame(animationFrameId);
+
+            // 1. Configuración de la escena y el lienzo
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, canvas.clientWidth / canvas.clientHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+            
+            // Redimensionar el renderer al tamaño actual del canvas
+            renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+            renderer.setClearColor(0x000000, 0); // Fondo transparente
+            
+            // Limpiar la escena si ya existe un modelo
+            if (phoneModel) {
+                scene.remove(phoneModel);
+                phoneModel.traverse(child => {
+                    if (child.isMesh) {
+                        child.geometry.dispose();
+                        child.material.dispose();
+                    }
+                });
+                phoneModel = null;
+            }
+
+            // Mapeo de colores por marca para el modelo 3D
+            const colorMap = {
+                apple: 0x374151,        // Gris Oscuro (Space Gray/Titanio)
+                samsung: 0x1e40af,      // Azul Oscuro
+                xiaomi: 0x22c55e,       // Verde
+                google: 0xea580c,       // Naranja
+                motorola: 0xa855f7,     // Púrpura
+                huawei: 0x228b22,       // Verde Bosque
+                oneplus: 0xb00000,      // Rojo Oscuro
+                sony: 0x000000,         // Negro
+                default: 0x4f46e5       // Índigo
+            };
+            const bodyColor = colorMap[brand.toLowerCase()] || colorMap['default'];
+
+            // 2. Creación del modelo del celular (simple)
+            
+            // Cuerpo principal (BoxGeometry)
+            const bodyGeometry = new THREE.BoxGeometry(2, 4, 0.2); // Ancho, Alto, Profundidad
+            const bodyMaterial = new THREE.MeshPhongMaterial({ color: bodyColor, shininess: 50 });
+            const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+            
+            // Pantalla (más delgada y oscura)
+            const screenGeometry = new THREE.BoxGeometry(1.9, 3.8, 0.01);
+            const screenMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
+            const screen = new THREE.Mesh(screenGeometry, screenMaterial);
+            screen.position.z = 0.11; // Un poco por encima del cuerpo
+            
+            // Módulo de cámara
+            const cameraModuleGeometry = new THREE.BoxGeometry(0.5, 1.2, 0.15);
+            const cameraModuleMaterial = new THREE.MeshPhongMaterial({ color: 0x111111, shininess: 80 });
+            const cameraModule = new THREE.Mesh(cameraModuleGeometry, cameraModuleMaterial);
+            cameraModule.position.set(-0.75, 1.4, 0.1);
+            
+            // Agrupar todas las partes
+            phoneModel = new THREE.Group();
+            phoneModel.add(body);
+            phoneModel.add(screen);
+            phoneModel.add(cameraModule);
+            
+            scene.add(phoneModel);
+
+            // 3. Iluminación
+            const ambientLight = new THREE.AmbientLight(0x404040, 2); // Luz suave
+            scene.add(ambientLight);
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 3);
+            directionalLight.position.set(10, 10, 10);
+            scene.add(directionalLight);
+
+            // 4. Posición de la cámara
+            camera.position.z = 6;
+            camera.position.y = 0;
+
+            // 5. Controles de Interacción (Mouse y Touch)
+            
+            const onMouseMove = (event) => {
+                if (!isDragging) return;
+                const deltaX = event.clientX - previousMousePosition.x;
+                const deltaY = event.clientY - previousMousePosition.y;
+                
+                // Ajustar rotación basado en el movimiento del mouse
+                phoneModel.rotation.y += deltaX * 0.01;
+                phoneModel.rotation.x += deltaY * 0.01;
+                
+                previousMousePosition = { x: event.clientX, y: event.clientY };
+            };
+
+            const onMouseDown = (event) => {
+                isDragging = true;
+                previousMousePosition = { x: event.clientX, y: event.clientY };
+                canvas.addEventListener('mousemove', onMouseMove);
+            };
+
+            const onMouseUp = () => {
+                isDragging = false;
+                canvas.removeEventListener('mousemove', onMouseMove);
+            };
+            
+            // Eventos para mouse
+            canvas.addEventListener('mousedown', onMouseDown);
+            canvas.addEventListener('mouseup', onMouseUp);
+            canvas.addEventListener('mouseleave', onMouseUp); 
+
+            // Eventos para touch (móviles)
+            const onTouchMove = (event) => {
+                if (!event.touches[0] || !isDragging) return;
+                const touch = event.touches[0];
+                const deltaX = touch.clientX - previousMousePosition.x;
+                const deltaY = touch.clientY - previousMousePosition.y;
+                
+                phoneModel.rotation.y += deltaX * 0.01;
+                phoneModel.rotation.x += deltaY * 0.01;
+                
+                previousMousePosition = { x: touch.clientX, y: touch.clientY };
+                event.preventDefault(); // Evita el scroll
+            };
+
+            const onTouchStart = (event) => {
+                if (!event.touches[0]) return;
+                isDragging = true;
+                const touch = event.touches[0];
+                previousMousePosition = { x: touch.clientX, y: touch.clientY };
+                canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+            };
+
+            const onTouchEnd = () => {
+                isDragging = false;
+                canvas.removeEventListener('touchmove', onTouchMove);
+            };
+            
+            canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+            canvas.addEventListener('touchend', onTouchEnd);
+            canvas.addEventListener('touchcancel', onTouchEnd);
+            
+            // 6. Loop de Animación
+            const animate = () => {
+                animationFrameId = requestAnimationFrame(animate);
+                renderer.render(scene, camera);
+            };
+
+            // Asegurar que el modelo esté visible al inicio
+            phoneModel.rotation.x = 0.5;
+            phoneModel.rotation.y = 0.5;
+
+            animate();
+        }
+
+
+        // ===============================================
+        // INICIALIZACIÓN DE FIREBASE
+        // ===============================================
+
+        async function initializeFirebase() {
+            // Verificación de elementos del DOM
+            if (!homeView || !contactView || !plansView || !productList) {
+                console.error("ERROR CRÍTICO: No se encontraron todos los elementos principales del DOM. Deteniendo la inicialización.");
+                return;
+            }
+
+            try {
+                const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                const __initial_auth_token = typeof window.__initial_auth_token !== 'undefined' ? window.__initial_auth_token : undefined;
+
+                if (__initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                currentUserId = auth.currentUser?.uid || crypto.randomUUID();
+                document.getElementById('user-id-display').textContent = `ID de Sesión: ${currentUserId}`;
+
+                setupCartListener();
+                
+                // Llama a navigate('home') para cargar la vista inicial y renderizar los productos.
+                navigate('home');
+
+            } catch (error) {
+                console.error("Error inicializando Firebase o autenticación:", error);
+                document.getElementById('user-id-display').textContent = `Error: ${error.message}`;
+            }
+        }
+        
+        // ===============================================
+        // LÓGICA DE VISTAS Y NAVEGACIÓN
+        // ===============================================
+
+        function toggleMobileMenu(close = false) {
+            if (window.innerWidth >= 768) return; 
+            const mobileMenu = document.getElementById('main-nav');
+            if (close) {
+                mobileMenu.classList.add('hidden');
+            } else {
+                mobileMenu.classList.toggle('hidden');
+            }
+        }
+
+        function navigate(viewName) {
+            // Obtener todas las vistas principales
+            const allViews = [homeView, contactView, plansView];
+            allViews.forEach(view => view.classList.add('hidden'));
+            
+            // Desactivar todos los enlaces de navegación
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.classList.remove('active-link');
+            });
+
+            // Mostrar la vista y activar el enlace correspondiente
+            if (viewName === 'contact') {
+                contactView.classList.remove('hidden');
+                document.getElementById('nav-contact').classList.add('active-link');
+                document.getElementById('filter-sidebar').classList.add('hidden');
+            } else if (viewName === 'plans') {
+                plansView.classList.remove('hidden');
+                document.getElementById('nav-plans').classList.add('active-link');
+                document.getElementById('filter-sidebar').classList.add('hidden');
+            } else { 
+                homeView.classList.remove('hidden');
+                // Mantener sidebar visible para Home y Offers
+                document.getElementById('filter-sidebar').classList.remove('hidden');
+                
+                if (viewName === 'offers') {
+                    document.getElementById('nav-offers').classList.add('active-link');
+                    showOffers();
+                } else { // home
+                    document.getElementById('nav-home').classList.add('active-link');
+                    filterProducts();
+                }
+            }
+        }
+        
+        function showOffers() {
+            // Se muestran modelos que tienen la bandera isOffer en true
+            document.getElementById('filter-sidebar').classList.remove('hidden');
+            document.getElementById('product-list-title').textContent = "🔥 ¡OFERTAS! Modelos de Gama Media y Baja 🔥";
+            
+            // Filtrar productos que tienen la bandera isOffer en true
+            const offers = allProducts.filter(p => p.isOffer);
+            
+            // Los productos en oferta ya tienen su precio de venta en el array, solo se añade el precio tachado
+            const discountedOffers = offers.map(p => ({
+                ...p, 
+                oldPrice: p.oldPrice, 
+                currentPrice: p.price
+            }));
+            
+            renderProducts(discountedOffers, true);
+        }
+
+        // ===============================================
+        // LÓGICA DE PRODUCTOS Y FILTROS
+        // ===============================================
+
+        function renderProducts(productsToShow, isOfferMode = false) {
+            productList.innerHTML = ''; 
+            
+            if (productsToShow.length === 0) {
+                document.getElementById('no-results').classList.remove('hidden');
+                return;
+            } else {
+                document.getElementById('no-results').classList.add('hidden');
+            }
+
+            productsToShow.forEach(product => {
+                const priceToShow = isOfferMode ? product.currentPrice : product.price;
+                const oldPriceHtml = isOfferMode && product.oldPrice ? 
+                    `<span class="text-sm text-gray-400 line-through mr-2">S/ ${product.oldPrice.toFixed(2)}</span>` : '';
+                const offerTag = isOfferMode ? 
+                    `<div class="absolute top-3 left-3 bg-red-600 text-white text-xs font-bold px-2 py-1 rounded-full shadow-lg">¡OFERTA!</div>` : '';
+                
+                // Usamos placeholder para todos los productos
+                const productCard = `
+                    <div onclick="showProductDetail(${product.id}, ${isOfferMode})" class="bg-white rounded-xl shadow-xl overflow-hidden transform transition duration-300 hover:shadow-2xl hover:scale-[1.02] relative cursor-pointer">
+                        ${offerTag}
+                        <img src="https://placehold.co/400x300/e5e7eb/374151?text=${product.brand.toUpperCase()}+${product.name.replace(/\s/g, '+')}" alt="${product.name}" class="w-full h-48 object-cover">
+                        <div class="p-5">
+                            <h3 class="text-xl font-bold text-gray-900 mb-1">${product.name}</h3>
+                            <p class="text-sm font-semibold text-blue-600 uppercase mb-3">${product.brand.toUpperCase()}</p>
+                            <p class="text-gray-600 text-sm mb-4 truncate">${product.description}</p>
+                            <div class="flex justify-between items-center">
+                                <div>
+                                    ${oldPriceHtml}
+                                    <span class="text-2xl font-extrabold ${isOfferMode ? 'text-red-600' : 'text-green-700'}">S/ ${priceToShow.toFixed(2)}</span>
+                                </div>
+                                <button class="bg-blue-600 text-white text-sm font-semibold py-2 px-4 rounded-full shadow-lg transition duration-150">Ver Detalle</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                productList.insertAdjacentHTML('beforeend', productCard);
+            });
+            console.log(`Renderizados ${productsToShow.length} productos.`);
+        }
+
+        function filterProducts() {
+            document.getElementById('filter-sidebar').classList.remove('hidden');
+            document.getElementById('product-list-title').textContent = "Modelos de Celulares Globales Disponibles";
+
+            let filteredProducts = [...allProducts];
+            const selectedBrand = brandFilter.value;
+            const selectedSort = sortOrder.value;
+
+            // 1. Filtrar por marca
+            if (selectedBrand !== 'all') {
+                filteredProducts = filteredProducts.filter(p => p.brand === selectedBrand);
+            }
+
+            // 2. Ordenar
+            if (selectedSort === 'price-asc') {
+                filteredProducts.sort((a, b) => a.price - b.price);
+            } else if (selectedSort === 'price-desc') {
+                filteredProducts.sort((a, b) => b.price - a.price);
+            } else if (selectedSort === 'newest') {
+                // Ordenar por ID para simular 'más nuevo' (el ID más alto es el más nuevo en esta lista)
+                filteredProducts.sort((a, b) => b.id - a.id);
+            }
+            console.log(`Filtros aplicados: Marca=${selectedBrand}, Orden=${selectedSort}.`);
+            renderProducts(filteredProducts, false);
+        }
+
+        function resetFilters() {
+            brandFilter.value = 'all'; 
+            sortOrder.value = 'newest';
+            filterProducts();
+        }
+
+        // ===============================================
+        // LÓGICA DE MODALES (CARRITO Y DETALLE)
+        // ===============================================
+        
+        function toggleProductDetailModal() {
+             productDetailModal.classList.toggle('hidden');
+             // Detener la animación 3D al cerrar el modal
+             if (productDetailModal.classList.contains('hidden') && animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+             }
+        }
+        
+        function showProductDetail(productId, isOfferMode) {
+            const product = allProducts.find(p => p.id === productId);
+            if (!product) return;
+            
+            // Determinar precios para el modal
+            const priceToShow = isOfferMode ? product.price : product.price;
+            const oldPriceToShow = isOfferMode ? (product.oldPrice || product.price * 1.25) : null;
+            
+            // Guardar datos para el botón de carrito en el modal
+            productDetailData = {
+                product: { ...product, price: priceToShow, currentPrice: priceToShow },
+                isOfferMode
+            };
+
+            // 1. Llenar el Modal
+            document.getElementById('detail-name').textContent = product.name;
+            document.getElementById('detail-brand').textContent = product.brand.toUpperCase();
+            document.getElementById('detail-description').textContent = product.description;
+            document.getElementById('detail-price').textContent = `S/ ${priceToShow.toFixed(2)}`;
+            
+            const oldPriceElement = document.getElementById('detail-old-price');
+            if (oldPriceToShow && oldPriceToShow > priceToShow) {
+                oldPriceElement.textContent = `S/ ${oldPriceToShow.toFixed(2)}`;
+                oldPriceElement.classList.remove('hidden');
+            } else {
+                oldPriceElement.textContent = '';
+                oldPriceElement.classList.add('hidden');
+            }
+            
+            // 2. Inicializar 3D (llamado asíncrono y con color)
+            const canvas = document.getElementById('model-canvas');
+            
+            // El color del modelo 3D ahora depende de la marca seleccionada
+            const brand = product.brand.toLowerCase();
+            
+            // Abrir el modal ANTES de inicializar three.js para que el canvas tenga dimensiones
+            toggleProductDetailModal();
+            
+            // Inicializar el modelo 3D
+            init3D(canvas, brand);
+        }
+        
+
+        // ===============================================
+        // LÓGICA DE CARRITO Y CHECKOUT (FIREBASE)
+        // ===============================================
+
+        function getCartCollectionRef() {
+            if (!db || !currentUserId) {
+                console.error("Firestore no inicializado o User ID no disponible.");
+                return null;
+            }
+            return collection(db, 'artifacts', appId, 'users', currentUserId, 'shopping_cart');
+        }
+
+        function setupCartListener() {
+            const cartRef = getCartCollectionRef();
+            if (!cartRef) return;
+
+            onSnapshot(cartRef, (snapshot) => {
+                cartItems = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderCart();
+            }, (error) => {
+                console.error("Error al escuchar cambios en el carrito:", error);
+                showToast("Error al cargar el carrito. Intente recargar.", 'bg-red-500');
+            });
+        }
+
+        async function addToCart(product) {
+            const cartRef = getCartCollectionRef();
+            if (!cartRef) return;
+
+            const priceToUse = product.currentPrice || product.price;
+
+            const existingItem = cartItems.find(item => item.productId === product.id);
+
+            try {
+                if (existingItem) {
+                    const itemDocRef = doc(cartRef, existingItem.id);
+                    await updateDoc(itemDocRef, {
+                        quantity: existingItem.quantity + 1
+                    });
+                } else {
+                    await addDoc(cartRef, {
+                        productId: product.id,
+                        name: product.name,
+                        price: priceToUse,
+                        quantity: 1
+                    });
+                }
+                showToast(`¡"${product.name}" añadido al carrito!`, 'bg-green-600');
+            } catch (error) {
+                console.error("Error al añadir al carrito:", error);
+                showToast("Error al añadir producto. Verifique su conexión.", 'bg-red-500');
+            }
+        }
+        
+        async function updateCartQuantity(docId, newQuantity) {
+            const cartRef = getCartCollectionRef();
+            if (!cartRef) return;
+
+            const itemDocRef = doc(cartRef, docId);
+            
+            try {
+                if (newQuantity <= 0) {
+                    await deleteDoc(itemDocRef);
+                    showToast("Producto eliminado del carrito.", 'bg-yellow-600');
+                } else {
+                    await updateDoc(itemDocRef, { quantity: newQuantity });
+                }
+            } catch (error) {
+                console.error("Error al actualizar cantidad:", error);
+                showToast("Error al actualizar la cantidad.", 'bg-red-500');
+            }
+        }
+
+        async function clearCart() {
+            const cartRef = getCartCollectionRef();
+            if (!cartRef) return;
+
+            try {
+                const snapshot = await getDocs(cartRef);
+                const batch = writeBatch(db);
+                snapshot.docs.forEach(doc => {
+                    batch.delete(doc.ref);
+                });
+                await batch.commit();
+                showToast("El carrito ha sido vaciado exitosamente.", 'bg-yellow-600');
+            } catch (error) {
+                console.error("Error al vaciar el carrito:", error);
+                showToast("Error al vaciar el carrito.", 'bg-red-500');
+            }
+        }
+
+        function renderCart() {
+            const cartItemsContainer = document.getElementById('cart-items-container');
+            const cartTotal = document.getElementById('cart-total');
+            const emptyCartMessage = document.getElementById('empty-cart-message');
+            const checkoutButton = document.getElementById('checkout-button');
+            cartItemsContainer.innerHTML = '';
+            let total = 0;
+            let totalItemsCount = 0;
+
+            if (cartItems.length === 0) {
+                emptyCartMessage.classList.remove('hidden');
+                cartTotal.textContent = 'S/ 0.00';
+                cartTotalItems.textContent = '0';
+                checkoutButton.disabled = true;
+                return;
+            }
+
+            emptyCartMessage.classList.add('hidden');
+            checkoutButton.disabled = false;
+
+            cartItems.forEach(item => {
+                const subtotal = item.price * item.quantity;
+                total += subtotal;
+                totalItemsCount += item.quantity;
+
+                const itemHtml = `
+                    <div class="flex items-center justify-between p-3 border rounded-lg bg-gray-50">
+                        <div class="flex-1 min-w-0">
+                            <p class="font-semibold text-gray-800">${item.name}</p>
+                            <p class="text-sm text-gray-500">S/ ${item.price.toFixed(2)} c/u</p>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <button onclick="updateCartQuantity('${item.id}', ${item.quantity - 1})" class="text-gray-600 hover:text-red-500 p-1 rounded-full bg-white border">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-minus"><path d="M5 12h14"/></svg>
+                            </button>
+                            <span class="font-bold w-6 text-center">${item.quantity}</span>
+                            <button onclick="updateCartQuantity('${item.id}', ${item.quantity + 1})" class="text-gray-600 hover:text-green-500 p-1 rounded-full bg-white border">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                            </button>
+                        </div>
+                        <span class="text-lg font-bold ml-4 w-20 text-right">S/ ${subtotal.toFixed(2)}</span>
+                    </div>
+                `;
+                cartItemsContainer.insertAdjacentHTML('beforeend', itemHtml);
+            });
+
+            cartTotal.textContent = `S/ ${total.toFixed(2)}`;
+            cartTotalItems.textContent = totalItemsCount.toString();
+        }
+        
+        // Función para comprar chips/planes
+        async function buyPlanOrChip(planName, price) {
+            if (!db || !currentUserId) {
+                showToast("Error: La sesión no está lista. Intente recargar.", 'bg-red-500');
+                return;
+            }
+
+            try {
+                const orderRef = collection(db, 'artifacts', appId, 'users', currentUserId, 'orders');
+                await addDoc(orderRef, {
+                    orderId: crypto.randomUUID().substring(0, 8),
+                    userId: currentUserId,
+                    type: 'Plan/Chip',
+                    name: planName,
+                    total: price.toFixed(2),
+                    status: 'Pendiente de Activación',
+                    date: new Date()
+                });
+                
+                showToast(`🎉 ¡Compra de "${planName}" por S/ ${price.toFixed(2)} registrada! Un asesor te contactará pronto.`, 'bg-green-700', 6000);
+            } catch (error) {
+                console.error("Error al comprar plan/chip:", error);
+                showToast("❌ Error al procesar la compra. Intente de nuevo.", 'bg-red-700');
+            }
+        }
+
+        async function processOrder(event) {
+            event.preventDefault();
+            
+            const name = document.getElementById('checkout-name').value;
+            const address = document.getElementById('checkout-address').value;
+            const cardNumber = document.getElementById('card-number').value;
+
+            const submitButton = event.target.querySelector('button[type="submit"]');
+            submitButton.textContent = 'Procesando...';
+            submitButton.disabled = true;
+            
+            await new Promise(resolve => setTimeout(resolve, 1500)); 
+
+            const orderId = crypto.randomUUID().substring(0, 8);
+            
+            try {
+                const orderRef = collection(db, 'artifacts', appId, 'users', currentUserId, 'orders');
+                await addDoc(orderRef, {
+                    orderId: orderId,
+                    userId: currentUserId,
+                    type: 'Dispositivo',
+                    name: `Pedido de ${cartItems.length} items`,
+                    address: address,
+                    paymentSimulated: true,
+                    total: cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0).toFixed(2),
+                    items: cartItems.map(item => ({ name: item.name, quantity: item.quantity, price: item.price })),
+                    date: new Date()
+                });
+
+                await clearCart();
+                
+                toggleCheckoutModal();
+                showToast(`✅ ¡Pedido ${orderId} confirmado! Se enviará a ${address}. (Pago Simulado con **${cardNumber.substring(12)}**)`, 'bg-green-700', 8000);
+            } catch (error) {
+                console.error("Error al procesar el pedido:", error);
+                showToast("❌ Error al guardar el pedido. Intente de nuevo.", 'bg-red-700');
+            } finally {
+                submitButton.textContent = 'Pagar y Confirmar Pedido';
+                submitButton.disabled = false;
+            }
+        }
+
+        function toggleCartModal() {
+            document.getElementById('cart-modal').classList.toggle('hidden');
+        }
+        function toggleCheckoutModal() {
+            document.getElementById('checkout-modal').classList.toggle('hidden');
+        }
+        function showCheckoutModal() {
+            if (cartItems.length > 0) {
+                toggleCartModal();
+                toggleCheckoutModal();
+            } else {
+                showToast("El carrito está vacío. Agregue productos antes de pagar.", 'bg-red-500');
+            }
+        }
+
+        function showToast(message, bgColor, duration = 3000) {
+            const toast = document.getElementById('toast-message');
+            toast.textContent = message;
+            toast.className = `fixed bottom-5 right-5 ${bgColor} text-white p-3 rounded-lg shadow-xl z-50 opacity-100 transition-opacity duration-500 pointer-events-auto`;
+
+            setTimeout(() => {
+                toast.classList.remove('opacity-100');
+                toast.classList.add('opacity-0');
+            }, duration);
+        }
+
+        // ===============================================
+        // EXPOSICIÓN DE FUNCIONES Y STARTUP
+        // ===============================================
+
+        document.addEventListener('DOMContentLoaded', initializeFirebase);
+        
+        // Exponer funciones globales para el uso en onclicks
+        window.filterProducts = filterProducts;
+        window.resetFilters = resetFilters;
+        window.addToCart = addToCart;
+        window.updateCartQuantity = updateCartQuantity;
+        window.clearCart = clearCart;
+        window.toggleCartModal = toggleCartModal;
+        window.showCheckoutModal = showCheckoutModal;
+        window.toggleCheckoutModal = toggleCheckoutModal;
+        window.processOrder = processOrder;
+        window.navigate = navigate;
+        window.showOffers = showOffers;
+        window.toggleMobileMenu = toggleMobileMenu;
+        window.showProductDetail = showProductDetail;
+        window.toggleProductDetailModal = toggleProductDetailModal;
+        window.buyPlanOrChip = buyPlanOrChip; // Expuesta para los botones de la sección Planes
+        window.productDetailData = productDetailData; 
+        window.init3D = init3D; 
+
+    </script>
+    <!-- Carga de Iconos (Lucide Icons) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</body>
+</html>
